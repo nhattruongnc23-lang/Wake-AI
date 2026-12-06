@@ -1,48 +1,53 @@
 # Sylen — powered by Wake AI Core
 
-Sylen is a conversational AI with a distinct, warm and playful personality. Wake AI Core is the lightweight engine and API layer behind him.
+Sylen is a Vietnamese-first conversational AI core focused on natural dialogue, literary understanding, scoped conversation memory and careful learning. Wake AI is the underlying runtime/API layer.
 
-## Product direction
+## Core capabilities
+- Node.js 22+ OpenAI-compatible API: `/health`, `/v1/models`, `/v1/chat/completions`.
+- Personality and emotion regulation, with literary close-reading guidance.
+- Discord context adapter for the invoking message, reply target and a bounded continuation chain.
+- Per-user, per-conversation memory; inactive conversations are moved to a recoverable **QUÊN** archive.
+- Learning policy that asks when uncertain and treats user corrections as claims to verify, not automatic truth.
 
-- **Identity:** Sylen is the assistant's name; Wake AI is the underlying project/core.
-- **Personality:** humorous, reassuring and expressive, able to shift naturally between playful, sad, frustrated, concerned and serious tones.
-- **No web dashboard:** this project focuses on the AI engine, model runtime, conversation behavior and API. A website/dashboard is not part of the current scope.
-- **Core API:** Node.js 22+, lightweight and provider-independent.
-- **Model runtime:** separate process such as llama.cpp; model weights are not stored in this repository.
-- **API:** `GET /health`, `GET /v1/models`, `POST /v1/chat/completions`.
-- **Integrations:** Sylen's API can be used by Discord bots and other clients.
-
-## Requirements
-
-- Node.js 22 or newer.
-- A running OpenAI-compatible model server. For local CPU testing, llama.cpp can expose its server at `http://127.0.0.1:8081/v1`.
-- A GGUF model compatible with the selected llama.cpp build. Model selection and memory requirements depend on the machine.
-
-## Run the API
-
+## Run
 ```bash
 npm install
 cp .env.example .env
 npm start
 ```
+Configure `MODEL_BASE_URL`, `WAKE_API_KEY`, optional `SYLEN_MEMORY_FILE` and `SYLEN_MEMORY_IDLE_DAYS`.
 
-Set `MODEL_BASE_URL` to the model server's base URL (including `/v1`), and optionally set `WAKE_API_KEY`.
-
-The API listens on `0.0.0.0:3000` by default. The API applies Sylen's personality instructions to every chat completion automatically.
-
-## Test
-
-```bash
-curl http://localhost:3000/health
-curl http://localhost:3000/v1/models
+## Memory API contract
+For memory to work, the client must send stable IDs in the chat request:
+```json
+{
+  "metadata": {
+    "user_id": "discord-user-id",
+    "conversation_id": "server-channel-thread-user-scope"
+  },
+  "messages": [
+    { "role": "user", "content": "..." }
+  ]
+}
 ```
+The core stores completed non-streaming turns only when both IDs exist. Use `metadata.memory: false` to opt out for a request. Memory is isolated by user ID, never by display name.
 
-If `WAKE_API_KEY` is empty, API-key authentication is disabled for local development. Set a strong key before exposing the service to the internet.
+- `POST /v1/memory/recall`: `{"user_id":"...","query":"..." }`
+- `POST /v1/memory/forget`: `{"user_id":"...","conversation_id":"..." }`
 
-## Hosting note
+Old conversations become status `forgotten` after the configured idle period (30 days by default); relevant recall can reactivate them. This is a soft archive, not permanent deletion.
 
-Do not run a multi-billion-parameter model on the same 4 GB Altare instance as the Sylen Discord bot without measuring available memory first. The API gateway and model inference are separated so the model can run on another machine or host. Free hosting does not guarantee uninterrupted 24/7 inference.
+## Discord integration
+The bot must fetch the replied-to message and any allowed continuation messages using Discord's API, then normalize them with `src/discord-context.js`. The core does not independently read Discord servers. Include only messages the invoking user is allowed to reference. An attachment URL is not the same as image/audio understanding; provide extracted text, captions or model-compatible media input.
 
-## Moderation prototype
+## Important limitations
+- JSON file storage is suitable only for a single small instance. Use a transactional database for multi-instance/production deployments.
+- Streaming completions are not saved in this first version.
+- The current memory store does not yet provide permanent deletion, automatic fact extraction, or human-reviewed long-term knowledge cards.
+- Learning guidance does not fine-tune model weights. It improves response policy; verification needs a search/retrieval tool.
+- Model choice strongly affects nuanced Vietnamese literature analysis and emotional consistency. No prompt can guarantee perfect emotional interpretation.
 
-The earlier moderation implementation remains on branch `feat/wake-moderation`. Core development happens on `wake-ai-core`; the existing branch is not overwritten.
+## Hosting
+Keep model inference separate from the 4 GB Altare instance running the Discord bot. Free hosting does not guarantee unlimited 24/7 inference.
+
+The earlier moderation prototype remains on `feat/wake-moderation`; core development is on `wake-ai-core`.
