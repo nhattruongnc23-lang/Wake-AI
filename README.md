@@ -1,51 +1,50 @@
-# Wake Moderation
+# Wake AI Core
 
-Private moderation dashboard and API service for the Sylen Discord bot.
+Wake AI is a self-hosted, provider-independent AI core. The first milestone is a lightweight OpenAI-compatible API gateway that can connect to a local CPU model server such as llama.cpp.
 
-This branch is the new Wake Moderation workspace. The original Wake-AI branch remains unchanged.
+## Design
 
-## Stack
-- Next.js App Router + React
-- Google OAuth via Auth.js
-- PostgreSQL + Prisma
-- Separate authenticated Sylen ingestion API
-- Human review queue with audit events
+- **Core API:** Node.js 22+, small memory footprint.
+- **Model runtime:** separate process (llama.cpp `llama-server`); no model weights are stored in this repository.
+- **API:** `GET /health`, `GET /v1/models`, `POST /v1/chat/completions`.
+- **Integrations:** Sylen and other clients can use the OpenAI-compatible endpoint.
+- **Future:** conversation storage, retrieval/knowledge base, dashboard, model registry and optional vision adapters.
 
-## Current structure
-- `app/login`: Google sign-in screen
-- `app/page.js`: dashboard overview
-- `app/cases`: moderation queue
-- `app/guilds`: server configuration area
-- `app/users`: owner-only account overview
-- `app/api/auth/[...nextauth]`: Auth.js handlers
-- `app/api/bot/cases`: Sylen-to-Wake ingestion endpoint
-- `app/api/cases`: authenticated case listing and review endpoint
-- `prisma/schema.prisma`: users, roles, sessions, guild config, cases and audit log
-- `docs/MODERATION_ARCHITECTURE.md`: security boundaries and service architecture
+## Requirements
 
-## Local setup
-1. Use Node.js 22.12 or newer.
-2. Copy `.env.example` to `.env` and fill in the required values.
-3. Create a Google OAuth Web application. Add the callback URL:
-   `http://localhost:3000/api/auth/callback/google`
-4. Put the OAuth client ID and secret in `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET`.
-5. Add the owner email to both `WAKE_ALLOWED_EMAILS` and `WAKE_OWNER_EMAIL`.
-6. Configure the Neon pooled connection in `DATABASE_URL` and the direct connection in `DIRECT_URL`. Keep both server-side only.
-7. Run `npm install`, `npm run db:push`, then `npm run dev`.
-8. Set a unique random `SYLEN_API_SECRET` of at least 32 characters. Configure the same value only in Sylen's server environment.
+- Node.js 22 or newer.
+- A running OpenAI-compatible model server. For local CPU testing, llama.cpp can expose its server at `http://127.0.0.1:8081/v1`.
+- A GGUF model compatible with the selected llama.cpp build. Model selection and memory requirements depend on the machine.
 
-For Neon, use the pooled connection string (with the pooler host) for `DATABASE_URL`. Use the non-pooled connection string for `DIRECT_URL`, which Prisma uses for direct database operations such as schema changes. Never commit real credentials.
+## Run the API
 
-The first allowed Google account matching WAKE_OWNER_EMAIL is assigned OWNER when its database account is created. Other allowlisted accounts default to VIEWER until an owner changes their role.
+```bash
+npm install
+cp .env.example .env
+npm start
+```
 
-## Security notes
-- Never commit .env or credentials.
-- Google identity is not an authorization role; Wake Moderation checks its allowlist and database role.
-- Sylen uses a separate server credential, not a Google session.
-- Case records contain metadata only. Do not add raw media, attachment URLs or public preview URLs.
-- Restricted cases are excluded from the standard review action.
-- Classifier results are advisory; reviewers make decisions.
-- Configure HTTPS and production secrets before deployment.
+Set `MODEL_BASE_URL` to the model server's base URL (including `/v1`), and optionally set `WAKE_API_KEY`.
 
-## Status
-Scaffold stage. The dashboard shell, Google OAuth wiring, Prisma schema, Sylen ingestion endpoint and basic review API are in place. Production database setup, OAuth credentials, Sylen event integration, classifier service, guild-scoped permissions, and end-to-end tests are still pending.
+The API listens on `0.0.0.0:3000` by default.
+
+## Test
+
+```bash
+curl http://localhost:3000/health
+curl http://localhost:3000/v1/models
+curl http://localhost:3000/v1/chat/completions \
+  -H 'Content-Type: application/json' \
+  -H 'Authorization: Bearer YOUR_WAKE_API_KEY' \
+  -d '{"model":"wake-local","messages":[{"role":"user","content":"Xin chào"}]}'
+```
+
+If `WAKE_API_KEY` is empty, API-key authentication is disabled for local development. Set a strong key before exposing the service to the internet.
+
+## Important hosting note
+
+Do not run a multi-billion-parameter model on the same 4 GB Altare instance as Sylen without measuring available memory first. This repository keeps the API gateway separate from model inference so the model can run on another machine or host. Free hosting does not guarantee uninterrupted 24/7 inference.
+
+## Repository safety
+
+The previous Wake-AI moderation implementation remains on branch `feat/wake-moderation`. This new core is being developed on `wake-ai-core`; the existing branch and its deployment source are not overwritten.

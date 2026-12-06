@@ -1,28 +1,15 @@
 {
-  "name": "wake-moderation",
+  "name": "wake-ai-core",
   "version": "0.1.0",
   "private": true,
-  "description": "Private moderation dashboard and API for the Sylen Discord bot",
+  "description": "Wake AI self-hosted, provider-independent API core",
   "type": "module",
-  "engines": { "node": ">=22.12.0" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
-    "dev": "next dev",
-    "build": "prisma generate && next build",
-    "start": "next start",
-    "test": "node --test",
-    "check": "node --check auth.js && node --check src/lib/prisma.js && node --check app/api/auth/[...nextauth]/route.js",
-    "db:push": "prisma db push",
-    "db:studio": "prisma studio"
-  },
-  "dependencies": {
-    "@auth/prisma-adapter": "^2.10.0",
-    "@prisma/client": "^6.19.0",
-    "next": "^15.5.6",
-    "next-auth": "^5.0.0-beta.30",
-    "react": "^19.1.0",
-    "react-dom": "^19.1.0"
-  },
-  "devDependencies": {
-    "prisma": "^6.19.0"
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "check": "node --check src/index.js && node --check src/config.js && node --check src/routes.js"
   }
 }
