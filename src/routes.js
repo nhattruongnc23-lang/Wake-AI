@@ -1,6 +1,10 @@
 import { config } from "./config.js";
 import { withSylenPersonality } from "./personality.js";
-import { recallMemories, formatMemoryContext, recordTurn, markConversationForgotten } from "./memory.js";
+import {
+  recallMemories, formatMemoryContext, recordTurn, markConversationForgotten,
+  listMemoryCards, markMemoryForgotten
+} from "./memory.js";
+import { extractAndStoreMemories } from "./smart-memory.js";
 
 const json = (res, status, body) => {
   res.writeHead(status, { "content-type": "application/json; charset=utf-8" });
@@ -41,12 +45,11 @@ function lastText(messages, role) {
 
 export async function handleRequest(req, res) {
   const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
-
   if (req.method === "GET" && url.pathname === "/health") {
-    return json(res, 200, { status: "ok", service: "sylen", version: "0.4.0", modelConfigured: Boolean(config.modelBaseUrl) });
+    return json(res, 200, { status: "ok", service: "sylen", version: "0.5.0", modelConfigured: Boolean(config.modelBaseUrl) });
   }
   if (req.method === "GET" && url.pathname === "/") {
-    return json(res, 200, { name: "Sylen", engine: "Wake AI Core", version: "0.4.0", health: "/health" });
+    return json(res, 200, { name: "Sylen", engine: "Wake AI Core", version: "0.5.0", health: "/health" });
   }
   if (!url.pathname.startsWith("/v1/")) return json(res, 404, { error: { message: "Route not found", type: "not_found" } });
   if (!isAuthorized(req)) return json(res, 401, { error: { message: "Invalid or missing API key", type: "authentication_error" } });
@@ -55,19 +58,37 @@ export async function handleRequest(req, res) {
     return json(res, 200, { object: "list", data: [{ id: config.modelName, object: "model", owned_by: "sylen" }] });
   }
 
-  if (req.method === "POST" && ["/v1/memory/recall", "/v1/memory/forget"].includes(url.pathname)) {
+  if (req.method === "POST" && url.pathname.startsWith("/v1/memory/")) {
     let body;
     try { body = await readJson(req); }
     catch (error) { return json(res, error.status || 400, { error: { message: error.message, type: "invalid_request_error" } }); }
-    if (typeof body.user_id !== "string" || !body.user_id || typeof body.conversation_id !== "string" || !body.conversation_id && url.pathname.endsWith("/forget")) {
-      if (url.pathname.endsWith("/forget")) return json(res, 400, { error: { message: "user_id and conversation_id are required", type: "invalid_request_error" } });
+
+    if (typeof body.user_id !== "string" || !body.user_id) {
+      return json(res, 400, { error: { message: "user_id is required", type: "invalid_request_error" } });
     }
-    if (url.pathname.endsWith("/forget")) {
+    if (url.pathname === "/v1/memory/recall") {
+      const memories = await recallMemories({ userId: body.user_id, query: body.query || "", limit: body.limit || 4 });
+      return json(res, 200, { memories });
+    }
+    if (url.pathname === "/v1/memory/list") {
+      const memories = await listMemoryCards({ userId: body.user_id, includeForgotten: body.include_forgotten !== false });
+      return json(res, 200, { memories });
+    }
+    if (url.pathname === "/v1/memory/forget") {
+      if (typeof body.conversation_id !== "string" || !body.conversation_id) {
+        return json(res, 400, { error: { message: "conversation_id is required", type: "invalid_request_error" } });
+      }
       const forgotten = await markConversationForgotten({ userId: body.user_id, conversationId: body.conversation_id });
       return json(res, forgotten ? 200 : 404, { forgotten });
     }
-    const memories = await recallMemories({ userId: body.user_id, query: body.query || "", limit: body.limit || 4 });
-    return json(res, 200, { memories });
+    if (url.pathname === "/v1/memory/forget-card") {
+      if (typeof body.memory_id !== "string" || !body.memory_id) {
+        return json(res, 400, { error: { message: "memory_id is required", type: "invalid_request_error" } });
+      }
+      const forgotten = await markMemoryForgotten({ userId: body.user_id, memoryId: body.memory_id });
+      return json(res, forgotten ? 200 : 404, { forgotten });
+    }
+    return json(res, 404, { error: { message: "Memory route not found", type: "not_found" } });
   }
 
   if (req.method === "POST" && url.pathname === "/v1/chat/completions") {
@@ -79,14 +100,13 @@ export async function handleRequest(req, res) {
     }
 
     const metadata = body.metadata || {};
-    const memoryEnabled = metadata.memory !== false && typeof metadata.user_id === "string" && typeof metadata.conversation_id === "string";
+    const memoryEnabled = metadata.memory !== false &&
+      typeof metadata.user_id === "string" && typeof metadata.conversation_id === "string";
+    const userText = lastText(body.messages, "user");
     let messages = [...body.messages];
+
     if (memoryEnabled) {
-      const memories = await recallMemories({
-        userId: metadata.user_id,
-        query: lastText(messages, "user"),
-        limit: 3
-      });
+      const memories = await recallMemories({ userId: metadata.user_id, query: userText, limit: 4 });
       const memoryContext = formatMemoryContext(memories);
       if (memoryContext) messages.push({ role: "system", content: memoryContext });
     }
@@ -112,12 +132,13 @@ export async function handleRequest(req, res) {
         try {
           const result = JSON.parse(payload);
           const answer = result.choices?.[0]?.message?.content;
-          const question = lastText(body.messages, "user");
-          if (typeof answer === "string" && question) {
-            await recordTurn({
+          if (typeof answer === "string" && userText) {
+            await recordTurn({ userId: metadata.user_id, conversationId: metadata.conversation_id, userText, assistantText: answer });
+            // Extraction runs after the answer; failures must never break the user's response.
+            void extractAndStoreMemories({
               userId: metadata.user_id,
               conversationId: metadata.conversation_id,
-              userText: question,
+              userText,
               assistantText: answer
             });
           }
