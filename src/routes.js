@@ -38,12 +38,13 @@ export async function handleRequest(req, res) {
     return json(res, 200, {
       status: "ok",
       service: "sylen",
+      version: "0.3.0",
       modelConfigured: Boolean(config.modelBaseUrl)
     });
   }
 
   if (req.method === "GET" && url.pathname === "/") {
-    return json(res, 200, { name: "Sylen", engine: "Wake AI Core", version: "0.2.0", health: "/health" });
+    return json(res, 200, { name: "Sylen", engine: "Wake AI Core", version: "0.3.0", health: "/health" });
   }
 
   if (!url.pathname.startsWith("/v1/")) {
