@@ -1,26 +1,48 @@
-# Sylen: perception, literary reasoning, memory and learning
+# Sylen: perception, literary reasoning, intelligent memory and learning
 
-## 1. Perception (Discord context)
-The Discord integration must pass a normalized context bundle, not just the newest message. Include the invoking message, the replied-to message, and a bounded sequence of follow-up messages. Keep author IDs and reply relationships so Sylen can distinguish who said what. Attachments should include metadata and extracted text/captions where available; a URL alone does not mean the model has viewed an image or heard audio.
+## Intelligent memory model
 
-Use `src/discord-context.js` to normalize that bundle. The Discord bot remains responsible for fetching referenced messages using Discord's API and respecting channel permissions. Never scrape private channels or unrelated server history.
+Memory is partitioned by stable Discord/user ID, then divided into categories. Display names are never used as identity keys.
 
-## 2. Analysis
-Sylen's system guidance prioritizes literary reading: close reading, imagery, rhythm, voice, structure, ambiguity and emotional movement. Mathematical reasoning remains available, but should show steps and check calculations. The model is not literally a soul and does not possess human feelings; expressive language is a designed conversational capability.
+Categories:
+- **profile** — stable, non-sensitive information the user directly shares about themselves.
+- **preference** — communication, creative and workflow preferences.
+- **project** — ongoing projects, decisions, technical setup and progress.
+- **goal** — plans and intended outcomes.
+- **event** — meaningful past events and milestones.
+- **relationship** — non-sensitive relationship context that is genuinely needed.
+- **knowledge** — useful facts or corrections, with source and confidence.
+- **creative** — works, characters, story worlds and creative decisions.
+- **other** — useful memories that do not fit elsewhere.
 
-## 3. Memory boundaries
-Memory is partitioned by stable `userId`, then by `conversationId`. Never use a display name as an identity key. A conversation from one person must never be recalled for another person. The Discord adapter should use the Discord user ID and a conversation ID policy such as channel/thread + user ID.
+Each memory card stores a short independent statement, supporting evidence, category, importance (1–5), confidence, stated/inferred type, tags, source conversation, timestamps and status. The model-assisted extractor only proposes candidates; code validates the schema and limits. It does not save secrets or selected sensitive categories. Inferred memories carry lower confidence and should be confirmed before important decisions.
 
-The JSON store keeps up to 80 recent turns per conversation. After `SYLEN_MEMORY_IDLE_DAYS` (default 30), inactive conversations move to status `forgotten`; this is a soft archive, not deletion. A relevant recall can reactivate the archived conversation. Explicit `/v1/memory/forget` moves one conversation to the forgotten list. The current API has no permanent-delete endpoint yet.
+## Recall and forgetting
+- Memory cards are ranked by query overlap, importance and recency.
+- The most relevant cards and a few matching conversation excerpts are supplied to the model.
+- Cards and conversations have independent status. Inactive conversations are moved to **QUÊN** after the configured idle period.
+- Relevant forgotten cards may be reactivated when recalled.
+- A user can list memories, move one card to QUÊN, or move a whole conversation to QUÊN through the memory API.
 
-For privacy, send only the user's own relevant context, provide a visible memory notice/controls in the Discord bot, and do not store secrets, credentials, sensitive personal data, or unrelated server messages. Production deployments should replace the JSON store with a transactional database and add retention/deletion controls.
+## API
+All endpoints below require the normal bearer API key when configured.
 
-## 4. Learning
-`src/learning.js` defines a cautious learning policy. User corrections are candidate knowledge, not automatically true. Verify against logic and reliable sources when a search tool is available; otherwise label uncertainty and ask a clarifying question. This prompt does not fine-tune model weights or guarantee permanent learning.
+- `POST /v1/memory/recall` — `{"user_id":"...","query":"..." }`
+- `POST /v1/memory/list` — `{"user_id":"...","include_forgotten":true}`
+- `POST /v1/memory/forget` — `{"user_id":"...","conversation_id":"..." }`
+- `POST /v1/memory/forget-card` — `{"user_id":"...","memory_id":"..." }`
 
-## 5. Current limitations
-- The API only remembers exchanges when the caller supplies both `metadata.user_id` and `metadata.conversation_id`.
-- The current implementation is a lightweight local JSON store; use a database before multi-instance deployment.
-- Streaming responses are not persisted in this first version.
-- Discord message fetching, image understanding, audio transcription and web research are integration responsibilities, not performed by the core API itself.
-- Model quality determines how well subtle literary analysis and emotional tone are followed.
+Chat requests enable memory only when both `metadata.user_id` and `metadata.conversation_id` are supplied. Use `metadata.memory:false` to opt out. Completed non-streaming exchanges are stored; memory extraction runs asynchronously after the answer is returned.
+
+## Privacy and storage
+The local JSON store is a single-instance prototype, not a hardened multi-user production database. Use a transactional database and proper access controls for production. The Discord integration must pass only messages the invoking user is allowed to reference. Provide visible memory controls to users. This version supports soft-archive, not permanent deletion. Do not store credentials, secrets, exact addresses, financial/health details or other sensitive personal data.
+
+## Learning
+User corrections are candidate knowledge, not automatically true. Verification requires a search/retrieval tool. The memory extractor does not fine-tune model weights; it creates scoped memory cards for later retrieval.
+
+## Limitations
+- Model-generated memory extraction can misclassify or omit details; review and user correction remain important.
+- Search uses lightweight lexical matching, not semantic vector search yet.
+- Streaming turns are not persisted.
+- Discord message fetching, image understanding and audio transcription are integration responsibilities.
+- Model quality determines the nuance of Vietnamese literature analysis and emotional consistency.
