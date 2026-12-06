@@ -9,5 +9,7 @@ export const config = Object.freeze({
   modelBaseUrl: (process.env.MODEL_BASE_URL || "http://127.0.0.1:8081/v1").replace(/\/$/, ""),
   modelName: process.env.MODEL_NAME || "wake-local",
   modelTimeoutMs: numberFromEnv("MODEL_TIMEOUT_MS", 120000),
+  memoryFile: process.env.SYLEN_MEMORY_FILE || "./data/memory.json",
+  memoryIdleDays: numberFromEnv("SYLEN_MEMORY_IDLE_DAYS", 30),
   apiKey: process.env.WAKE_API_KEY || ""
 });
