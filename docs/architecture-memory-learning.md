@@ -17,6 +17,12 @@ Categories:
 
 Each memory card stores a short independent statement, supporting evidence, category, importance (1–5), confidence, stated/inferred type, tags, source conversation, timestamps and status. The model-assisted extractor only proposes candidates; code validates the schema and limits. It does not save secrets or selected sensitive categories. Inferred memories carry lower confidence and should be confirmed before important decisions.
 
+## Memory association graph
+- Each user has a separate association graph; links cannot cross user boundaries.
+- Supported relations: `related_to`, `belongs_to`, `about_project`, `happened_during`, `caused_by`, and `involved`.
+- Recall expands matching cards with directly linked cards and relation metadata.
+- Associations are created only when both memory card IDs belong to the same user.
+
 ## Recall and forgetting
 - Memory cards are ranked by query overlap, importance and recency.
 - The most relevant cards and a few matching conversation excerpts are supplied to the model.
@@ -31,6 +37,8 @@ All endpoints below require the normal bearer API key when configured.
 - `POST /v1/memory/list` — `{"user_id":"...","include_forgotten":true}`
 - `POST /v1/memory/forget` — `{"user_id":"...","conversation_id":"..." }`
 - `POST /v1/memory/forget-card` — `{"user_id":"...","memory_id":"..." }`
+- `POST /v1/memory/associate` — link two cards with an optional relation and note.
+- `POST /v1/memory/associations` — list a user’s links, optionally filtered by `memory_id`.
 
 Chat requests enable memory only when both `metadata.user_id` and `metadata.conversation_id` are supplied. Use `metadata.memory:false` to opt out. Completed non-streaming exchanges are stored; memory extraction runs asynchronously after the answer is returned.
 
@@ -42,7 +50,7 @@ User corrections are candidate knowledge, not automatically true. Verification r
 
 ## Limitations
 - Model-generated memory extraction can misclassify or omit details; review and user correction remain important.
-- Search uses lightweight lexical matching, not semantic vector search yet.
+- Search uses lightweight lexical matching, not semantic vector search yet. Associations are currently explicit links; automatic semantic relationship discovery is not implemented yet.
 - Streaming turns are not persisted.
 - Discord message fetching, image understanding and audio transcription are integration responsibilities.
 - Model quality determines the nuance of Vietnamese literature analysis and emotional consistency.
