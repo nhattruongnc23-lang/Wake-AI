@@ -17,6 +17,7 @@ async function load() {
     for (const user of Object.values(data.users)) {
       user.conversations ||= {};
       user.memories ||= Object.fromEntries(CATEGORIES.map((category) => [category, []]));
+      user.associations ||= [];
       for (const category of CATEGORIES) user.memories[category] ||= [];
     }
     return data;
@@ -48,6 +49,7 @@ function ensureUser(data, userId) {
   const user = data.users[userId] ||= { conversations: {}, memories: {} };
   user.conversations ||= {};
   user.memories ||= {};
+  user.associations ||= [];
   for (const category of CATEGORIES) user.memories[category] ||= [];
   return user;
 }
@@ -180,8 +182,17 @@ export async function recallMemories({ userId, query = "", limit = 4 }) {
     });
   }
 
+  const matchedIds = new Set(cardHits.map(({ card }) => card.id));
+  const associations = (user.associations || []).filter((link) => matchedIds.has(link.fromMemoryId) || matchedIds.has(link.toMemoryId));
+  const relatedIds = new Set(associations.flatMap((link) => [link.fromMemoryId, link.toMemoryId]).filter((id) => !matchedIds.has(id)));
+  const relatedCards = CATEGORIES.flatMap((category) => user.memories?.[category] || [])
+    .filter((card) => relatedIds.has(card.id) && card.status !== "deleted")
+    .map((card) => ({ ...card, category }));
+
   return {
     cards: cardHits.map(({ card }) => ({ ...card, status: "active" })),
+    associations,
+    relatedCards,
     conversations: conversationHits.map(({ conversation }) => ({
       conversationId: conversation.id,
       status: conversation.status,
@@ -256,3 +267,45 @@ export function formatMemoryContext(memoryResult) {
 }
 
 export const MEMORY_CATEGORIES = CATEGORIES;
+
+
+const ASSOCIATION_TYPES = ["related_to", "belongs_to", "about_project", "happened_during", "caused_by", "involved"];
+
+export async function createMemoryAssociation({ userId, fromMemoryId, toMemoryId, relation = "related_to", note = "" }) {
+  if (!safeId(userId) || !safeId(fromMemoryId) || !safeId(toMemoryId) ||
+      fromMemoryId === toMemoryId || !ASSOCIATION_TYPES.includes(relation)) return false;
+  return serialize(async () => {
+    const data = await load();
+    const user = data.users[userId];
+    if (!user) return false;
+    const all = CATEGORIES.flatMap((category) => user.memories?.[category] || []);
+    const from = all.find((card) => card.id === fromMemoryId && card.status !== "deleted");
+    const to = all.find((card) => card.id === toMemoryId && card.status !== "deleted");
+    if (!from || !to) return false;
+    user.associations ||= [];
+    const existing = user.associations.find((item) =>
+      item.fromMemoryId === fromMemoryId && item.toMemoryId === toMemoryId && item.relation === relation
+    );
+    if (existing) {
+      existing.note = String(note).slice(0, 240);
+      existing.updatedAt = now();
+    } else {
+      user.associations.push({
+        id: `rel_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
+        fromMemoryId, toMemoryId, relation, note: String(note).slice(0, 240), createdAt: now()
+      });
+    }
+    await save(data);
+    return true;
+  });
+}
+
+export async function listMemoryAssociations({ userId, memoryId = "" }) {
+  if (!safeId(userId)) return [];
+  await writeQueue;
+  const data = await load();
+  const links = data.users[userId]?.associations || [];
+  return links.filter((item) => !memoryId || item.fromMemoryId === memoryId || item.toMemoryId === memoryId);
+}
+
+export const MEMORY_ASSOCIATION_TYPES = ASSOCIATION_TYPES;
