@@ -1,13 +1,14 @@
 # Sylen — powered by Wake AI Core
 
-Sylen is a Vietnamese-first conversational AI core focused on natural dialogue, literary understanding, scoped conversation memory and careful learning. Wake AI is the underlying runtime/API layer.
+Sylen is a Vietnamese-first conversational AI core focused on natural dialogue, literary understanding, scoped intelligent memory and careful learning.
 
 ## Core capabilities
-- Node.js 22+ OpenAI-compatible API: `/health`, `/v1/models`, `/v1/chat/completions`.
+- Node.js 22+ OpenAI-compatible API.
 - Personality and emotion regulation, with literary close-reading guidance.
-- Discord context adapter for the invoking message, reply target and a bounded continuation chain.
-- Per-user, per-conversation memory; inactive conversations are moved to a recoverable **QUÊN** archive.
-- Learning policy that asks when uncertain and treats user corrections as claims to verify, not automatic truth.
+- Discord context adapter for the invoking message, reply target and bounded continuation chain.
+- **Categorized memory cards:** profile, preferences, projects, goals, events, relationships, knowledge and creative work.
+- Per-user memory isolation, relevance-based recall, confidence/evidence metadata and a recoverable **QUÊN** archive.
+- Learning policy that asks when uncertain and treats corrections as claims to verify.
 
 ## Run
 ```bash
@@ -17,37 +18,32 @@ npm start
 ```
 Configure `MODEL_BASE_URL`, `WAKE_API_KEY`, optional `SYLEN_MEMORY_FILE` and `SYLEN_MEMORY_IDLE_DAYS`.
 
-## Memory API contract
-For memory to work, the client must send stable IDs in the chat request:
+## Memory contract
+Include stable IDs with each chat request:
 ```json
 {
   "metadata": {
     "user_id": "discord-user-id",
     "conversation_id": "server-channel-thread-user-scope"
   },
-  "messages": [
-    { "role": "user", "content": "..." }
-  ]
+  "messages": [{ "role": "user", "content": "..." }]
 }
 ```
-The core stores completed non-streaming turns only when both IDs exist. Use `metadata.memory: false` to opt out for a request. Memory is isolated by user ID, never by display name.
+The core stores completed non-streaming turns and asynchronously asks the configured model to propose useful memory cards. It validates categories and fields before saving. Use `metadata.memory: false` to opt out.
 
-- `POST /v1/memory/recall`: `{"user_id":"...","query":"..." }`
-- `POST /v1/memory/forget`: `{"user_id":"...","conversation_id":"..." }`
+Memory endpoints:
+- `POST /v1/memory/recall`
+- `POST /v1/memory/list`
+- `POST /v1/memory/forget` (archive a conversation)
+- `POST /v1/memory/forget-card` (archive one memory card)
 
-Old conversations become status `forgotten` after the configured idle period (30 days by default); relevant recall can reactivate them. This is a soft archive, not permanent deletion.
+Inactive conversations are moved to **QUÊN** after 30 days by default; relevant archived memories can be restored on recall. This is a soft archive, not permanent deletion.
 
-## Discord integration
-The bot must fetch the replied-to message and any allowed continuation messages using Discord's API, then normalize them with `src/discord-context.js`. The core does not independently read Discord servers. Include only messages the invoking user is allowed to reference. An attachment URL is not the same as image/audio understanding; provide extracted text, captions or model-compatible media input.
+## Privacy and limitations
+Memory is isolated by user ID, not display name. The extractor is designed to avoid credentials and sensitive personal categories, but model-generated classification can still be wrong. Users should have visible memory controls. The JSON store is a single-instance prototype; use a transactional database before production or multi-instance hosting.
 
-## Important limitations
-- JSON file storage is suitable only for a single small instance. Use a transactional database for multi-instance/production deployments.
-- Streaming completions are not saved in this first version.
-- The current memory store does not yet provide permanent deletion, automatic fact extraction, or human-reviewed long-term knowledge cards.
-- Learning guidance does not fine-tune model weights. It improves response policy; verification needs a search/retrieval tool.
-- Model choice strongly affects nuanced Vietnamese literature analysis and emotional consistency. No prompt can guarantee perfect emotional interpretation.
+The Discord bot must fetch reply/context messages using Discord's API and pass only messages the invoking user is permitted to reference. An attachment URL alone does not mean the AI has interpreted the media.
 
-## Hosting
-Keep model inference separate from the 4 GB Altare instance running the Discord bot. Free hosting does not guarantee unlimited 24/7 inference.
+The memory system does not fine-tune model weights. It stores categorized notes for later retrieval. Semantic vector search, permanent deletion, streaming persistence and human-reviewed memory editing are future improvements.
 
-The earlier moderation prototype remains on `feat/wake-moderation`; core development is on `wake-ai-core`.
+Keep model inference separate from the 4 GB Altare instance running the Discord bot. Free hosting does not guarantee uninterrupted 24/7 inference.
