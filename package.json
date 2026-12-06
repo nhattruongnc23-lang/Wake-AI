@@ -1,13 +1,13 @@
 {
   "name": "sylen-ai-core",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
-  "description": "Sylen AI core with literary reasoning, scoped memory and learning guidance",
+  "description": "Sylen AI core with categorized intelligent memory and literary reasoning",
   "type": "module",
   "engines": { "node": ">=22" },
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
-    "check": "node --check src/index.js && node --check src/config.js && node --check src/routes.js && node --check src/personality.js && node --check src/emotion.js && node --check src/memory.js && node --check src/discord-context.js && node --check src/learning.js"
+    "check": "node --check src/index.js && node --check src/config.js && node --check src/routes.js && node --check src/personality.js && node --check src/emotion.js && node --check src/memory.js && node --check src/discord-context.js && node --check src/learning.js && node --check src/smart-memory.js"
   }
 }
