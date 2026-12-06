@@ -1,4 +1,5 @@
 import { config } from "./config.js";
+import { withSylenPersonality } from "./personality.js";
 
 const json = (res, status, body) => {
   res.writeHead(status, { "content-type": "application/json; charset=utf-8" });
@@ -36,13 +37,13 @@ export async function handleRequest(req, res) {
   if (req.method === "GET" && url.pathname === "/health") {
     return json(res, 200, {
       status: "ok",
-      service: "wake-ai-core",
+      service: "sylen",
       modelConfigured: Boolean(config.modelBaseUrl)
     });
   }
 
   if (req.method === "GET" && url.pathname === "/") {
-    return json(res, 200, { name: "Wake AI Core", version: "0.1.0", health: "/health" });
+    return json(res, 200, { name: "Sylen", engine: "Wake AI Core", version: "0.2.0", health: "/health" });
   }
 
   if (!url.pathname.startsWith("/v1/")) {
@@ -56,7 +57,7 @@ export async function handleRequest(req, res) {
   if (req.method === "GET" && url.pathname === "/v1/models") {
     return json(res, 200, {
       object: "list",
-      data: [{ id: config.modelName, object: "model", owned_by: "wake-ai" }]
+      data: [{ id: config.modelName, object: "model", owned_by: "sylen" }]
     });
   }
 
@@ -78,7 +79,11 @@ export async function handleRequest(req, res) {
       const upstream = await fetch(`${config.modelBaseUrl}/chat/completions`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ...body, model: body.model || config.modelName }),
+        body: JSON.stringify({
+          ...body,
+          model: body.model || config.modelName,
+          messages: withSylenPersonality(body.messages)
+        }),
         signal: controller.signal
       });
       const contentType = upstream.headers.get("content-type") || "application/json";
