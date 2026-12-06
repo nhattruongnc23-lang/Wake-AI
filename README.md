@@ -1,14 +1,16 @@
-# Wake AI Core
+# Sylen — powered by Wake AI Core
 
-Wake AI is a self-hosted, provider-independent AI core. The first milestone is a lightweight OpenAI-compatible API gateway that can connect to a local CPU model server such as llama.cpp.
+Sylen is a conversational AI with a distinct, warm and playful personality. Wake AI Core is the lightweight engine and API layer behind him.
 
-## Design
+## Product direction
 
-- **Core API:** Node.js 22+, small memory footprint.
-- **Model runtime:** separate process (llama.cpp `llama-server`); no model weights are stored in this repository.
+- **Identity:** Sylen is the assistant's name; Wake AI is the underlying project/core.
+- **Personality:** humorous, reassuring and expressive, able to shift naturally between playful, sad, frustrated, concerned and serious tones.
+- **No web dashboard:** this project focuses on the AI engine, model runtime, conversation behavior and API. A website/dashboard is not part of the current scope.
+- **Core API:** Node.js 22+, lightweight and provider-independent.
+- **Model runtime:** separate process such as llama.cpp; model weights are not stored in this repository.
 - **API:** `GET /health`, `GET /v1/models`, `POST /v1/chat/completions`.
-- **Integrations:** Sylen and other clients can use the OpenAI-compatible endpoint.
-- **Future:** conversation storage, retrieval/knowledge base, dashboard, model registry and optional vision adapters.
+- **Integrations:** Sylen's API can be used by Discord bots and other clients.
 
 ## Requirements
 
@@ -26,25 +28,21 @@ npm start
 
 Set `MODEL_BASE_URL` to the model server's base URL (including `/v1`), and optionally set `WAKE_API_KEY`.
 
-The API listens on `0.0.0.0:3000` by default.
+The API listens on `0.0.0.0:3000` by default. The API applies Sylen's personality instructions to every chat completion automatically.
 
 ## Test
 
 ```bash
 curl http://localhost:3000/health
 curl http://localhost:3000/v1/models
-curl http://localhost:3000/v1/chat/completions \
-  -H 'Content-Type: application/json' \
-  -H 'Authorization: Bearer YOUR_WAKE_API_KEY' \
-  -d '{"model":"wake-local","messages":[{"role":"user","content":"Xin chào"}]}'
 ```
 
 If `WAKE_API_KEY` is empty, API-key authentication is disabled for local development. Set a strong key before exposing the service to the internet.
 
-## Important hosting note
+## Hosting note
 
-Do not run a multi-billion-parameter model on the same 4 GB Altare instance as Sylen without measuring available memory first. This repository keeps the API gateway separate from model inference so the model can run on another machine or host. Free hosting does not guarantee uninterrupted 24/7 inference.
+Do not run a multi-billion-parameter model on the same 4 GB Altare instance as the Sylen Discord bot without measuring available memory first. The API gateway and model inference are separated so the model can run on another machine or host. Free hosting does not guarantee uninterrupted 24/7 inference.
 
-## Repository safety
+## Moderation prototype
 
-The previous Wake-AI moderation implementation remains on branch `feat/wake-moderation`. This new core is being developed on `wake-ai-core`; the existing branch and its deployment source are not overwritten.
+The earlier moderation implementation remains on branch `feat/wake-moderation`. Core development happens on `wake-ai-core`; the existing branch is not overwritten.
