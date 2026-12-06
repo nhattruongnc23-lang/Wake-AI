@@ -2,7 +2,7 @@ import { config } from "./config.js";
 import { withSylenPersonality } from "./personality.js";
 import {
   recallMemories, formatMemoryContext, recordTurn, markConversationForgotten,
-  listMemoryCards, markMemoryForgotten
+  listMemoryCards, markMemoryForgotten, createMemoryAssociation, listMemoryAssociations
 } from "./memory.js";
 import { extractAndStoreMemories } from "./smart-memory.js";
 
@@ -80,6 +80,25 @@ export async function handleRequest(req, res) {
       }
       const forgotten = await markConversationForgotten({ userId: body.user_id, conversationId: body.conversation_id });
       return json(res, forgotten ? 200 : 404, { forgotten });
+    }
+    if (url.pathname === "/v1/memory/associate") {
+      for (const key of ["from_memory_id", "to_memory_id"]) {
+        if (typeof body[key] !== "string" || !body[key]) {
+          return json(res, 400, { error: { message: `${key} is required`, type: "invalid_request_error" } });
+        }
+      }
+      const created = await createMemoryAssociation({
+        userId: body.user_id,
+        fromMemoryId: body.from_memory_id,
+        toMemoryId: body.to_memory_id,
+        relation: body.relation || "related_to",
+        note: body.note || ""
+      });
+      return json(res, created ? 200 : 400, { created });
+    }
+    if (url.pathname === "/v1/memory/associations") {
+      const associations = await listMemoryAssociations({ userId: body.user_id, memoryId: body.memory_id || "" });
+      return json(res, 200, { associations });
     }
     if (url.pathname === "/v1/memory/forget-card") {
       if (typeof body.memory_id !== "string" || !body.memory_id) {
